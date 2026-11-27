@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kucing Kabut, Tetesan Embun & Kupu-Kupu - Three.js</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background-color: #06080f;
+      cursor: pointer;
+      user-select: none;
+    }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // 1. Inisialisasi Scene, Kamera, dan Renderer
+    const darkBg = new THREE.Color(0x06080f);
+    const lightBg = new THREE.Color(0xf4f6fa);
+
+    const scene = new THREE.Scene();
+    scene.background = darkBg.clone();
+    scene.fog = new THREE.FogExp2(0x06080f, 0.038);
+
+    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 3.6, 9.8);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.target.set(0, 1.25, 0);
+
+    // 2. Geometri Anatomi Kucing Kabut yang Lebih Tegas
+    const particleCount = 22000;
+    const positions = new Float32Array(particleCount * 3);
+    const bodyPart = new Float32Array(particleCount); // 0: badan, 1: kepala/telinga/moncong, 2: ekor, 3: kaki, 4: kabut luar
+    const randomSeed = new Float32Array(particleCount * 3);
+
+    for (let i = 0; i < particleCount; i++) {
+      const r = Math.random();
+      let x = 0, y = 0, z = 0, part = 0;
+
+      if (r < 0.36) {
+        // Badan kucing (dada bidang, pinggang ramping melengkung)
+        part = 0;
+        const t = Math.random(); // 0 pinggul -> 1 dada
+        const angle = Math.random() * Math.PI * 2;
+        const rad = Math.pow(Math.random(), 0.42); // Lebih padat di permukaan agar bentuk jelas
+        const torsoRadiusY = 0.46 + Math.sin(t * Math.PI) * 0.12 + t * 0.08;
+        const torsoRadiusZ = 0.40 + t * 0.08;
+        x = (t - 0.5) * 2.55;
+        y = 1.02 + Math.sin(t * Math.PI) * 0.14 + Math.sin(angle) * rad * torsoRadiusY;
+        z = Math.cos(angle) * rad * torsoRadiusZ;
+      } else if (r < 0.58) {
+        // Kepala, moncong, dan telinga segitiga yang tegas
+        part = 1;
+        const sub = Math.random();
+        if (sub < 0.62) {
+          // Tengkorak kepala & leher
+          const u = Math.random() * Math.PI * 2;
+          const v = Math.acos(2 * Math.random() - 1);
+          const rad = Math.pow(Math.random(), 0.38) * 0.44;
+          x = 1.42 + rad * Math.sin(v) * Math.cos(u);
+          y = 1.54 + rad * Math.sin(v) * Math.sin(u) * 0.92;
+          z = rad * Math.cos(v) * 0.95;
+        } else if (sub < 0.76) {
+          // Moncong depan agar profil wajah kucing jelas
+          const u = Math.random() * Math.PI * 2;
+          const rad = Math.sqrt(Math.random()) * 0.21;
+          const len = Math.random() * 0.28;
+          x = 1.75 + len;
+          y = 1.44 + Math.sin(u) * rad * 0.78 - len * 0.15;
+          z = Math.cos(u) * rad * 0.85;
+        } else {
+          // Dua telinga segitiga runcing
+          const side = Math.random() > 0.5 ? 1 : -1;
+          const h = Math.random(); // 0 pangkal -> 1 ujung telinga
+          const width = (1.0 - h) * 0.24;
+          x = 1.38 + (Math.random() - 0.5) * width;
+          y = 1.88 + h * 0.46;
+          z = side * (0.22 + (Math.random() - 0.5) * width * 0.85 - h * 0.05);
+        }
+      } else if (r < 0.74) {
+        // Ekor panjang melengkung anggun
+        part = 2;
+        const t = Math.random(); // 0 pangkal -> 1 ujung
+        const thickness = (1.0 - t * 0.65) * 0.12;
+        const angle = Math.random() * Math.PI * 2;
+        const rad = Math.sqrt(Math.random()) * thickness;
+        x = -1.25 - t * 1.75;
+        y = 1.15 + Math.sin(t * Math.PI * 1.15) * 0.88 + Math.sin(angle) * rad;
+        z = Math.cos(angle) * rad;
+      } else if (r < 0.90) {
+        // Empat kaki berotot dengan telapak
+        part = 3;
+        const legIdx = Math.floor(Math.random() * 4);
+        const isFront = legIdx < 2;
+        const side = legIdx % 2 === 0 ? 1 : -1;
+        const h = Math.random(); // 0 telapak -> 1 pangkal paha/bahu
+        const legRad = (0.09 + h * 0.09) * Math.sqrt(Math.random());
+        const angle = Math.random() * Math.PI * 2;
+        const bend = Math.sin(h * Math.PI) * (isFront ? 0.08 : -0.14);
+        x = (isFront ? 0.92 : -0.92) + bend + Math.cos(angle) * legRad;
+        y = h * 0.95;
+        z = side * 0.28 + Math.sin(angle) * legRad;
+      } else {
+        // Lapisan kabut tipis menyelimuti siluet tubuh (halo kabut)
+        part = 4;
+        const t = Math.random();
+        const angle = Math.random() * Math.PI * 2;
+        const spread = 0.55 + Math.random() * 0.35;
+        x = (t - 0.45) * 3.1;
+        y = 1.15 + Math.sin(angle) * spread;
+        z = Math.cos(angle) * spread * 0.75;
+      }
+
+      positions[i * 3] = x;
+      positions[i * 3 + 1] = y;
+      positions[i * 3 + 2] = z;
+      bodyPart[i] = part;
+      randomSeed[i * 3] = Math.random() * 10.0;
+      randomSeed[i * 3 + 1] = Math.random() * 10.0;
+      randomSeed[i * 3 + 2] = Math.random();
+    }
+
+    const catGeo = new THREE.BufferGeometry();
+    catGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    catGeo.setAttribute('aPart', new THREE.BufferAttribute(bodyPart, 1));
+    catGeo.setAttribute('aSeed', new THREE.BufferAttribute(randomSeed, 3));
+
+    const noiseGLSL = `
+      float hash(vec3 p) {
+        p = fract(p * 0.3183099 + 0.1);
+        p *= 17.0;
+        return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+      }
+      float noise(vec3 x) {
+        vec3 i = floor(x);
+        vec3 f = fract(x);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(mix(hash(i + vec3(0,0,0)), hash(i + vec3(1,0,0)), f.x),
+              mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+          mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x),
+              mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z
+        );
+      }
+    `;
+
+    const smokeMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uTheme: { value: 0 }, // 0.0 = Dark Mode (Kucing Putih/Biru), 1.0 = Light Mode (Kucing Hitam)
+        uButterflyPos: { value: new THREE.Vector3(2.5, 2.2, 0) }
+      },
+      vertexShader: `
+        uniform float uTime;
+        uniform vec3 uButterflyPos;
+        attribute float aPart;
+        attribute vec3 aSeed;
+        varying float vAlpha;
+        varying float vGlow;
+        varying float vIsMist;
+        ${noiseGLSL}
+
+        void main() {
+          vec3 pos = position;
+          float runCycle = uTime * 5.8;
+          vIsMist = aPart == 4.0 ? 1.0 : 0.0;
+
+          if (aPart == 0.0 || aPart == 4.0) {
+            pos.y += sin(runCycle + pos.x * 1.4) * 0.11;
+          } else if (aPart == 1.0) {
+            pos.y += sin(runCycle + 0.8) * 0.13;
+            pos.z += sin(uTime * 2.2) * 0.14;
+          } else if (aPart == 2.0) {
+            float tailFactor = clamp((-pos.x - 1.25) / 1.75, 0.0, 1.0);
+            pos.z += sin(uTime * 4.5 - tailFactor * 3.0) * 0.52 * tailFactor;
+            pos.y += cos(uTime * 3.5 - tailFactor * 2.5) * 0.24 * tailFactor;
+          } else if (aPart == 3.0) {
+            float phase = pos.x > 0.0 ? 0.0 : 3.14;
+            float swing = sin(runCycle + phase) * (1.0 - pos.y / 0.95) * 0.48;
+            pos.x += swing;
+            pos.y += max(0.0, cos(runCycle + phase)) * 0.19 * (1.0 - pos.y / 0.95);
+          }
+
+          // Turbulensi kabut halus: inti tubuh terjaga jelas, lapisan luar lebih beriak
+          float n1 = noise(pos * 2.2 + vec3(-uTime * 1.3, uTime * 0.7, aSeed.x));
+          float n2 = noise(pos * 4.0 + vec3(uTime * 0.8, -uTime * 1.0, aSeed.y));
+          float amp = aPart == 4.0 ? 0.42 : 0.13;
+
+          vec3 mistOffset = vec3(
+            (n1 - 0.5) * amp - (aPart == 4.0 ? 0.22 : 0.04),
+            (n2 - 0.4) * amp + (aPart == 4.0 ? 0.18 : 0.02),
+            (n1 - n2) * amp
+          );
+          pos += mistOffset;
+
+          vec4 worldPos = modelMatrix * vec4(pos, 1.0);
+          float distToButterfly = distance(worldPos.xyz, uButterflyPos);
+          vGlow = smoothstep(3.2, 0.4, distToButterfly);
+
+          // Inti tubuh padat agar siluet kucing sangat jelas; halo luar tipis seperti kabut
+          float baseAlpha = aPart == 4.0 ? 0.16 : 0.46;
+          vAlpha = baseAlpha + vGlow * 0.28;
+
+          vec4 mvPosition = viewMatrix * worldPos;
+          float baseSize = aPart == 4.0 ? 32.0 : 15.5;
+          gl_PointSize = baseSize * (1.0 / -mvPosition.z);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTheme;
+        varying float vAlpha;
+        varying float vGlow;
+        varying float vIsMist;
+
+        void main() {
+          float d = length(gl_PointCoord - vec2(0.5));
+          if (d > 0.5) discard;
+          float soft = pow(smoothstep(0.5, 0.04, d), vIsMist > 0.5 ? 2.0 : 1.35);
+
+          // Warna Mode Gelap: putih kabut bercahaya biru lembut
+          vec3 darkCol = mix(vec3(0.45, 0.65, 0.95), vec3(0.95, 0.98, 1.0), soft);
+          darkCol += vec3(0.38, 0.28, 0.10) * vGlow;
+
+          // Warna Mode Terang: tinta asap hitam pekat di atas latar putih
+          vec3 lightCol = mix(vec3(0.22, 0.24, 0.28), vec3(0.03, 0.03, 0.05), soft);
+          lightCol += vec3(0.25, 0.15, 0.02) * vGlow;
+
+          vec3 finalCol = mix(darkCol, lightCol, uTheme);
+          float finalAlpha = soft * vAlpha * mix(1.0, 1.18, uTheme);
+          gl_FragColor = vec4(finalCol, clamp(finalAlpha, 0.0, 1.0));
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+
+    const smokeCat = new THREE.Points(catGeo, smokeMaterial);
+    scene.add(smokeCat);
+
+    // 3. Sistem Jejak Kepulan Asap di Udara
+    const trailCount = 4200;
+    const trailPos = new Float32Array(trailCount * 3);
+    const trailVel = new Float32Array(trailCount * 3);
+    const trailBirth = new Float32Array(trailCount);
+    const trailLife = new Float32Array(trailCount);
+    const trailSeed = new Float32Array(trailCount);
+
+    for (let i = 0; i < trailCount; i++) {
+      trailPos[i * 3 + 1] = -999;
+      trailBirth[i] = -100;
+      trailLife[i] = 1.0;
+      trailSeed[i] = Math.random() * 10.0;
+    }
+
+    const trailGeo = new THREE.BufferGeometry();
+    trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
+    trailGeo.setAttribute('aVelocity', new THREE.BufferAttribute(trailVel, 3));
+    trailGeo.setAttribute('aBirth', new THREE.BufferAttribute(trailBirth, 1));
+    trailGeo.setAttribute('aLife', new THREE.BufferAttribute(trailLife, 1));
+    trailGeo.setAttribute('aSeed', new THREE.BufferAttribute(trailSeed, 1));
+
+    const trailMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uTheme: { value: 0 },
+        uButterflyPos: { value: new THREE.Vector3(2.5, 2.2, 0) }
+      },
+      vertexShader: `
+        uniform float uTime;
+        uniform vec3 uButterflyPos;
+        attribute vec3 aVelocity;
+        attribute float aBirth;
+        attribute float aLife;
+        attribute float aSeed;
+        varying float vAlpha;
+        varying float vGlow;
+        varying float vAgeRatio;
+        ${noiseGLSL}
+
+        void main() {
+          float age = uTime - aBirth;
+          vAgeRatio = clamp(age / aLife, 0.0, 1.0);
+
+          if (age < 0.0 || vAgeRatio >= 1.0) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            gl_PointSize = 0.0;
+            vAlpha = 0.0;
+            return;
+          }
+
+          vec3 pos = position + aVelocity * age;
+          pos.y += pow(age, 1.25) * 0.38;
+
+          float nX = noise(pos * 1.1 + vec3(uTime * 0.4, aSeed, 0.0)) - 0.5;
+          float nY = noise(pos * 1.1 + vec3(0.0, uTime * 0.4, aSeed)) - 0.5;
+          float nZ = noise(pos * 1.1 + vec3(aSeed, 0.0, uTime * 0.4)) - 0.5;
+          pos += vec3(nX, nY, nZ) * (0.3 + vAgeRatio * 1.25);
+
+          vec4 worldPos = vec4(pos, 1.0);
+          float distToButterfly = distance(worldPos.xyz, uButterflyPos);
+          vGlow = smoothstep(3.5, 0.5, distToButterfly);
+
+          float fadeIn = smoothstep(0.0, 0.12, vAgeRatio);
+          float fadeOut = pow(1.0 - vAgeRatio, 1.6);
+          vAlpha = fadeIn * fadeOut * (0.24 + vGlow * 0.25);
+
+          vec4 mvPosition = viewMatrix * worldPos;
+          gl_PointSize = mix(15.0, 62.0, vAgeRatio) * (1.0 / -mvPosition.z);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTheme;
+        varying float vAlpha;
+        varying float vGlow;
+        varying float vAgeRatio;
+
+        void main() {
+          float d = length(gl_PointCoord - vec2(0.5));
+          if (d > 0.5) discard;
+          float soft = pow(smoothstep(0.5, 0.0, d), 1.8);
+
+          vec3 darkCol = mix(vec3(0.35, 0.55, 0.88), vec3(0.85, 0.92, 1.0), 1.0 - vAgeRatio);
+          darkCol += vec3(0.35, 0.25, 0.10) * vGlow;
+
+          vec3 lightCol = mix(vec3(0.35, 0.37, 0.42), vec3(0.08, 0.09, 0.11), 1.0 - vAgeRatio);
+          vec3 finalCol = mix(darkCol, lightCol, uTheme);
+
+          gl_FragColor = vec4(finalCol, soft * vAlpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+
+    const smokeTrail = new THREE.Points(trailGeo, trailMaterial);
+    smokeTrail.frustumCulled = false;
+    scene.add(smokeTrail);
+
+    let trailCursor = 0;
+    const localEmitPoint = new THREE.Vector3();
+    const worldEmitPoint = new THREE.Vector3();
+
+    function emitTrailPuffs(currentTime, catVelocity) {
+      for (let i = 0; i < 16; i++) {
+        const idx = trailCursor;
+        trailCursor = (trailCursor + 1) % trailCount;
+
+        if (Math.random() < 0.55) {
+          const t = Math.random();
+          localEmitPoint.set(
+            -1.25 - t * 1.75,
+            1.15 + Math.sin(t * Math.PI * 1.15) * 0.88 + Math.cos(currentTime * 3.5 - t * 2.5) * 0.24 * t,
+            Math.sin(currentTime * 4.5 - t * 3.0) * 0.52 * t
+          );
+        } else {
+          localEmitPoint.set(-0.2 - Math.random() * 1.1, 0.6 + Math.random() * 0.85, (Math.random() - 0.5) * 0.7);
+        }
+
+        worldEmitPoint.copy(localEmitPoint);
+        smokeCat.localToWorld(worldEmitPoint);
+
+        trailPos[idx * 3] = worldEmitPoint.x + (Math.random() - 0.5) * 0.16;
+        trailPos[idx * 3 + 1] = worldEmitPoint.y + (Math.random() - 0.5) * 0.16;
+        trailPos[idx * 3 + 2] = worldEmitPoint.z + (Math.random() - 0.5) * 0.16;
+
+        trailVel[idx * 3] = -catVelocity.x * 0.2 + (Math.random() - 0.5) * 0.32;
+        trailVel[idx * 3 + 1] = 0.14 + Math.random() * 0.24;
+        trailVel[idx * 3 + 2] = -catVelocity.z * 0.2 + (Math.random() - 0.5) * 0.32;
+
+        trailBirth[idx] = currentTime;
+        trailLife[idx] = 1.5 + Math.random() * 1.3;
+      }
+
+      trailGeo.attributes.position.needsUpdate = true;
+      trailGeo.attributes.aVelocity.needsUpdate = true;
+      trailGeo.attributes.aBirth.needsUpdate = true;
+      trailGeo.attributes.aLife.needsUpdate = true;
+    }
+
+    // 4. Sistem Tetesan Air / Embun yang Jatuh & Memercik di Lantai
+    const dropletCount = 450;
+    const dropPos = new Float32Array(dropletCount * 3);
+    const dropBirth = new Float32Array(dropletCount);
+    const dropLife = new Float32Array(dropletCount);
+
+    for (let i = 0; i < dropletCount; i++) {
+      dropPos[i * 3 + 1] = -999;
+      dropBirth[i] = -100;
+      dropLife[i] = 1.0;
+    }
+
+    const dropGeo = new THREE.BufferGeometry();
+    dropGeo.setAttribute('position', new THREE.BufferAttribute(dropPos, 3));
+    dropGeo.setAttribute('aBirth', new THREE.BufferAttribute(dropBirth, 1));
+    dropGeo.setAttribute('aLife', new THREE.BufferAttribute(dropLife, 1));
+
+    const dropMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uTheme: { value: 0 }
+      },
+      vertexShader: `
+        uniform float uTime;
+        attribute float aBirth;
+        attribute float aLife;
+        varying float vAlpha;
+        varying float vSplash;
+
+        void main() {
+          float age = uTime - aBirth;
+          if (age < 0.0 || age > aLife) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            gl_PointSize = 0.0;
+            vAlpha = 0.0;
+            return;
+          }
+
+          // Gerak jatuh bebas (gravitasi) hingga menyentuh lantai y = 0.02
+          float gravity = 4.6;
+          float y = position.y - 0.5 * gravity * age * age;
+          vSplash = 0.0;
+
+          if (y <= 0.02) {
+            y = 0.02;
+            vSplash = clamp((0.02 - (position.y - 0.5 * gravity * age * age)) * 3.5, 0.0, 1.0);
+          }
+
+          vec3 pos = vec3(position.x, y, position.z);
+          vec4 mvPosition = viewMatrix * vec4(pos, 1.0);
+
+          float fade = 1.0 - smoothstep(0.65, 1.0, age / aLife);
+          vAlpha = fade * (vSplash > 0.0 ? (1.0 - vSplash * 0.7) * 0.85 : 0.9);
+
+          // Ukuran titik membesar saat menjadi riak percikan di lantai
+          float size = vSplash > 0.0 ? mix(14.0, 42.0, vSplash) : 16.0;
+          gl_PointSize = size * (1.0 / -mvPosition.z);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: `
+        uniform float uTheme;
+        varying float vAlpha;
+        varying float vSplash;
+
+        void main() {
+          vec2 uv = gl_PointCoord - vec2(0.5);
+
+          if (vSplash > 0.0) {
+            // Bentuk cincin riak air saat tetesan menyentuh lantai
+            float dist = length(uv) * 2.0;
+            float ringRadius = 0.25 + vSplash * 0.65;
+            float ring = smoothstep(0.14, 0.0, abs(dist - ringRadius));
+            if (ring <= 0.01) discard;
+            vec3 dropCol = mix(vec3(0.65, 0.85, 1.0), vec3(0.08, 0.12, 0.18), uTheme);
+            gl_FragColor = vec4(dropCol, ring * vAlpha);
+          } else {
+            // Bentuk tetesan air lonjong (teardrop) saat meluncur turun
+            uv.x *= 1.85;
+            uv.y += uv.x * uv.x * 0.45;
+            float d = length(uv);
+            if (d > 0.42) discard;
+            float core = smoothstep(0.42, 0.08, d);
+            vec3 dropCol = mix(vec3(0.75, 0.92, 1.0), vec3(0.05, 0.08, 0.14), uTheme);
+            gl_FragColor = vec4(dropCol, core * vAlpha);
+          }
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.NormalBlending
+    });
+
+    const waterDroplets = new THREE.Points(dropGeo, dropMaterial);
+    waterDroplets.frustumCulled = false;
+    scene.add(waterDroplets);
+
+    let dropCursor = 0;
+    function emitWaterDroplets(currentTime) {
+      // Lepaskan 2-3 tetesan embun setiap frame dari bagian bawah tubuh, dagu, dan ekor kucing
+      for (let i = 0; i < 3; i++) {
+        if (Math.random() > 0.65) continue;
+        const idx = dropCursor;
+        dropCursor = (dropCursor + 1) % dropletCount;
+
+        const zone = Math.random();
+        if (zone < 0.35) {
+          // Dagu & dada bawah
+          localEmitPoint.set(1.1 + Math.random() * 0.6, 0.95 + Math.random() * 0.3, (Math.random() - 0.5) * 0.35);
+        } else if (zone < 0.75) {
+          // Perut & kaki
+          localEmitPoint.set(-0.9 + Math.random() * 1.8, 0.45 + Math.random() * 0.45, (Math.random() - 0.5) * 0.55);
+        } else {
+          // Ekor
+          const t = Math.random();
+          localEmitPoint.set(-1.3 - t * 1.5, 1.1 + Math.sin(t * Math.PI) * 0.7, (Math.random() - 0.5) * 0.25);
+        }
+
+        worldEmitPoint.copy(localEmitPoint);
+        smokeCat.localToWorld(worldEmitPoint);
+
+        dropPos[idx * 3] = worldEmitPoint.x;
+        dropPos[idx * 3 + 1] = worldEmitPoint.y;
+        dropPos[idx * 3 + 2] = worldEmitPoint.z;
+        dropBirth[idx] = currentTime;
+        dropLife[idx] = 0.85 + Math.random() * 0.35;
+      }
+
+      dropGeo.attributes.position.needsUpdate = true;
+      dropGeo.attributes.aBirth.needsUpdate = true;
+      dropGeo.attributes.aLife.needsUpdate = true;
+    }
+
+    // 5. Kupu-Kupu Kecil Bercahaya
+    const butterflyGroup = new THREE.Group();
+    const wingGeo = new THREE.PlaneGeometry(0.24, 0.32, 4, 4);
+    wingGeo.translate(0.12, 0, 0);
+
+    const wingMat = new THREE.MeshBasicMaterial({
+      color: 0xffcf70,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.95
+    });
+
+    const leftWing = new THREE.Mesh(wingGeo, wingMat);
+    const rightWing = new THREE.Mesh(wingGeo, wingMat);
+    rightWing.scale.x = -1;
+    butterflyGroup.add(leftWing, rightWing);
+    scene.add(butterflyGroup);
+
+    const butterflyLight = new THREE.PointLight(0xffb84d, 4.0, 7);
+    butterflyGroup.add(butterflyLight);
+
+    // 6. Lantai Grid Adaptif
+    const gridHelper = new THREE.GridHelper(30, 30, 0x1a2639, 0x0d131f);
+    scene.add(gridHelper);
+
+    // 7. Interaksi Klik: Beralih Background Hitam <-> Putih & Kucing Putih <-> Hitam
+    let isLightMode = false;
+    let themeProgress = 0.0;
+    let pointerDownPos = { x: 0, y: 0 };
+
+    window.addEventListener('pointerdown', (e) => {
+      pointerDownPos.x = e.clientX;
+      pointerDownPos.y = e.clientY;
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      // Pastikan ini klik (bukan geseran kamera OrbitControls)
+      const moveDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (moveDist < 6) {
+        isLightMode = !isLightMode;
+
+        // Ubah mode blending: AdditiveBlending saat gelap, NormalBlending saat latar putih agar kucing hitam pekat
+        const targetBlending = isLightMode ? THREE.NormalBlending : THREE.AdditiveBlending;
+        smokeMaterial.blending = targetBlending;
+        trailMaterial.blending = targetBlending;
+        smokeMaterial.needsUpdate = true;
+        trailMaterial.needsUpdate = true;
+      }
+    });
+
+    // 8. Loop Animasi Utama
+    const clock = new THREE.Clock();
+    const prevCatPos = new THREE.Vector3();
+    const catVelocity = new THREE.Vector3();
+    const currentBgColor = new THREE.Color();
+    const darkWingColor = new THREE.Color(0xffcf70);
+    const lightWingColor = new THREE.Color(0xd97706);
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.getElapsedTime();
+
+      // Transisi halus tema gelap <-> terang saat diklik
+      const targetTheme = isLightMode ? 1.0 : 0.0;
+      themeProgress += (targetTheme - themeProgress) * 0.08;
+
+      currentBgColor.lerpColors(darkBg, lightBg, themeProgress);
+      scene.background.copy(currentBgColor);
+      scene.fog.color.copy(currentBgColor);
+      wingMat.color.lerpColors(darkWingColor, lightWingColor, themeProgress);
+
+      // Perbarui warna garis lantai mengikuti tema
+      if (Array.isArray(gridHelper.material)) {
+        gridHelper.material.forEach(m => m.color.setHex(isLightMode ? 0xd8dee9 : 0x162033));
+      } else {
+        gridHelper.material.color.setHex(isLightMode ? 0xd8dee9 : 0x162033);
+      }
+
+      // Gerakan kupu-kupu
+      const bx = Math.cos(t * 0.9) * 3.1;
+      const by = 2.1 + Math.sin(t * 2.1) * 0.55;
+      const bz = Math.sin(t * 1.8) * 2.2;
+      butterflyGroup.position.set(bx, by, bz);
+
+      const flap = Math.sin(t * 24.0) * 0.95;
+      leftWing.rotation.y = flap;
+      rightWing.rotation.y = -flap;
+
+      // Gerakan kucing mengejar kupu-kupu
+      prevCatPos.copy(smokeCat.position);
+      const catTargetX = Math.cos(t * 0.9 - 0.55) * 2.4;
+      const catTargetZ = Math.sin(t * 1.8 - 0.55) * 1.7;
+      smokeCat.position.lerp(new THREE.Vector3(catTargetX, 0, catTargetZ), 0.05);
+
+      if (dt > 0) {
+        catVelocity.subVectors(smokeCat.position, prevCatPos).divideScalar(dt);
+      }
+
+      const lookTarget = new THREE.Vector3(bx, smokeCat.position.y, bz);
+      const dummy = new THREE.Object3D();
+      dummy.position.copy(smokeCat.position);
+      dummy.lookAt(lookTarget);
+      dummy.rotateY(-Math.PI / 2);
+      smokeCat.quaternion.slerp(dummy.quaternion, 0.06);
+
+      smokeCat.updateMatrixWorld();
+      emitTrailPuffs(t, catVelocity);
+      emitWaterDroplets(t);
+
+      // Perbarui uniform semua shader
+      smokeMaterial.uniforms.uTime.value = t;
+      smokeMaterial.uniforms.uTheme.value = themeProgress;
+      smokeMaterial.uniforms.uButterflyPos.value.copy(butterflyGroup.position);
+
+      trailMaterial.uniforms.uTime.value = t;
+      trailMaterial.uniforms.uTheme.value = themeProgress;
+      trailMaterial.uniforms.uButterflyPos.value.copy(butterflyGroup.position);
+
+      dropMaterial.uniforms.uTime.value = t;
+      dropMaterial.uniforms.uTheme.value = themeProgress;
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
